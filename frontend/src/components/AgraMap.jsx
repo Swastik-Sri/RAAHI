@@ -185,21 +185,53 @@ export default function AgraMap({
 
     if (!showMarkers || !markers?.length) return
 
+    const fastestMarkerIds = new Set(routeData?.fastest?.marker_ids || [])
+    const comfortMarkerIds = new Set(routeData?.comfort?.marker_ids || [])
+
     markers.forEach((m) => {
       const isSevere = m.badness_score >= 1.35 || m.damage_type === 'pothole'
-      const color = isSevere ? '#dc2626' : '#d97706'
-      const fill = isSevere ? '#ef4444' : '#f59e0b'
+      
+      // Is this pothole bypassed (present on fastest route, avoided on comfort route)?
+      const isBypassed = fastestMarkerIds.has(m.id) && !comfortMarkerIds.has(m.id)
+      const isHitOnComfort = comfortMarkerIds.has(m.id)
+
+      let radius = isSevere ? 5.5 : 4.5
+      let color = isSevere ? '#dc2626' : '#d97706'
+      let fill = isSevere ? '#ef4444' : '#f59e0b'
+      let fillOpacity = 0.85
+
+      if (isBypassed) {
+        radius = 8.5
+        color = '#b91c1c'
+        fill = '#ef4444'
+        fillOpacity = 1.0
+      }
 
       const circle = L.circleMarker([m.lat, m.lon], {
-        radius: isSevere ? 5.5 : 4.5,
+        radius: radius,
         color: '#ffffff',
-        weight: 1.5,
+        weight: isBypassed ? 2.5 : 1.5,
         fillColor: fill,
-        fillOpacity: 0.9,
+        fillOpacity: fillOpacity,
       })
 
       const popupHtml = `
-        <div style="min-width: 190px; font-family: 'Plus Jakarta Sans', sans-serif;">
+        <div style="min-width: 210px; font-family: 'Plus Jakarta Sans', sans-serif;">
+          ${
+            isBypassed
+              ? `<div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; margin-bottom:6px; display:flex; align-items:center; gap:4px;">
+                  <span style="display:inline-block; width:6px; height:6px; border-radius:99px; background:#059669;"></span>
+                  BYPASSED BY COMFORT ROUTE!
+                </div>`
+              : ''
+          }
+          ${
+            isHitOnComfort
+              ? `<div style="background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:6px; margin-bottom:6px;">
+                  ENCOUNTERED ON ROUTE
+                </div>`
+              : ''
+          }
           <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
             <span style="display:inline-block; width:8px; height:8px; border-radius:99px; background:${color};"></span>
             <strong style="font-size:13px; color:#0f172a;">${m.label}</strong>
@@ -210,13 +242,22 @@ export default function AgraMap({
             <div><span style="color:#64748b;">Cracks:</span> <strong>${m.cracks ?? 0}</strong></div>
             <div style="grid-column:span 2;"><span style="color:#64748b;">Damage score:</span> <strong>${m.badness_score}</strong></div>
           </div>
-          <div style="font-size:10.5px; color:#64748b; margin-top:5px;">Source: ${m.source}</div>
+          <div style="font-size:10px; color:#64748b; margin-top:5px;">Source: ${m.source}</div>
         </div>
       `
       circle.bindPopup(popupHtml)
+
+      if (isBypassed) {
+        circle.bindTooltip('🛡️ Pothole Bypassed by Raahi', {
+          direction: 'top',
+          offset: [0, -8],
+          className: 'bypassed-tooltip',
+        })
+      }
+
       circle.addTo(layer)
     })
-  }, [markers, showMarkers])
+  }, [markers, showMarkers, routeData])
 
   return <div ref={containerRef} className="w-full h-full" />
 }
